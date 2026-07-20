@@ -21,6 +21,9 @@ class JwtMiddleware
 
         try {
             $payload = app(JwtService::class)->decode($token);
+            if (($payload->guard ?? 'staff') !== 'staff') {
+                return response()->json(['message' => 'Token reserve au portail client.'], 401);
+            }
             $user = User::find($payload->sub);
         } catch (Throwable) {
             return response()->json(['message' => 'Token invalide ou expire.'], 401);

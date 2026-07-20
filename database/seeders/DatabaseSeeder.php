@@ -18,7 +18,10 @@ class DatabaseSeeder extends Seeder
         $users = collect([
             ['name' => 'Admin BANQUE+', 'email' => 'admin@banqueplus.test', 'role' => 'admin'],
             ['name' => 'Manager Operations', 'email' => 'manager@banqueplus.test', 'role' => 'manager'],
-            ['name' => 'Agent Guichet', 'email' => 'agent@banqueplus.test', 'role' => 'agent'],
+            ['name' => 'Guichetier Principal', 'email' => 'guichetier@banqueplus.test', 'role' => 'guichetier'],
+            ['name' => 'Caissier Central', 'email' => 'caissier@banqueplus.test', 'role' => 'caissier'],
+            ['name' => 'Auditeur Interne', 'email' => 'auditeur@banqueplus.test', 'role' => 'auditeur'],
+            ['name' => 'Agent Relation Client', 'email' => 'agent@banqueplus.test', 'role' => 'agent'],
         ])->map(fn ($user) => User::updateOrCreate(
             ['email' => $user['email']],
             $user + ['password' => Hash::make('password'), 'is_active' => true]

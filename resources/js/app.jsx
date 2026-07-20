@@ -62,23 +62,32 @@ function App() {
     return (
         <BrowserRouter>
             <Routes>
-                <Route path="/login" element={<Login onLogin={setSession} />} />
-                <Route path="/*" element={session ? <Shell session={session} onLogout={setSession} dark={dark} setDark={setDark} /> : <Navigate to="/login" />} />
+                <Route path="/login" element={<Login onLogin={setSession} dark={dark} setDark={setDark} />} />
+                <Route path="/*" element={session ? (
+                    session.role === 'client'
+                        ? <ClientShell session={session} onLogout={setSession} dark={dark} setDark={setDark} />
+                        : <Shell session={session} onLogout={setSession} dark={dark} setDark={setDark} />
+                ) : <Navigate to="/login" />} />
             </Routes>
         </BrowserRouter>
     );
 }
 
-function Login({ onLogin }) {
+function Login({ onLogin, dark, setDark }) {
     const navigate = useNavigate();
-    const [form, setForm] = useState({ email: 'admin@banqueplus.test', password: 'password' });
+    const [mode, setMode] = useState('staff');
+    const [form, setForm] = useState({ email: 'admin@banqueplus.test', password: 'password', account_number: '', secret: '' });
     const [state, setState] = useState({ loading: false, error: '' });
 
     async function submit(event) {
         event.preventDefault();
         setState({ loading: true, error: '' });
         try {
-            const data = await api('/auth/login', { method: 'POST', body: JSON.stringify(form) });
+            const path = mode === 'staff' ? '/auth/login' : '/client/login';
+            const payload = mode === 'staff'
+                ? { email: form.email, password: form.password }
+                : { account_number: form.account_number, secret: form.secret };
+            const data = await api(path, { method: 'POST', body: JSON.stringify(payload) });
             localStorage.setItem(tokenKey, data.token);
             localStorage.setItem(userKey, JSON.stringify(data.user));
             onLogin(data.user);
@@ -94,10 +103,13 @@ function Login({ onLogin }) {
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(6,182,212,.22),transparent_32%),linear-gradient(135deg,#020617,#0f172a_56%,#052e2b)]" />
                 <div className="relative flex h-full flex-col justify-between">
                     <div className="flex items-center gap-3 text-lg font-semibold"><Bank size={28} weight="duotone" /> BANQUE+</div>
-                    <div>
+                    <div className="grid gap-8 xl:grid-cols-[1fr_380px] xl:items-center">
+                        <div>
                         <p className="mb-4 text-xs font-semibold uppercase tracking-[.2em] text-cyan-200">Core banking workspace</p>
                         <h1 className="max-w-2xl text-5xl font-semibold leading-tight">Operations bancaires, audit et reporting dans un seul cockpit.</h1>
                         <p className="mt-5 max-w-xl text-slate-300">Une interface claire pour suivre les clients, comptes, credits et mouvements critiques.</p>
+                        </div>
+                        <FinanceCarousel />
                     </div>
                     <div className="grid max-w-xl grid-cols-3 gap-3">
                         {['JWT securise', 'Audit live', 'PDF et Excel'].map((item) => <div key={item} className="rounded-lg border border-white/10 bg-white/5 p-4 text-sm text-slate-200">{item}</div>)}
@@ -107,13 +119,29 @@ function Login({ onLogin }) {
             <section className="flex items-center justify-center bg-white p-6 text-slate-950 dark:bg-slate-950 dark:text-white">
                 <form onSubmit={submit} className="w-full max-w-sm space-y-5">
                     <div>
-                        <div className="mb-8 flex items-center gap-3 text-2xl font-bold"><Bank className="text-cyan-500" /> BANQUE+</div>
+                        <div className="mb-8 flex items-center justify-between">
+                            <div className="flex items-center gap-3 text-2xl font-bold"><Bank className="text-cyan-500" /> BANQUE+</div>
+                            <button type="button" className="btn-secondary px-3" onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+                        </div>
                         <h2 className="text-2xl font-semibold">Connexion securisee</h2>
-                        <p className="mt-2 text-sm text-slate-500">Demo : admin@banqueplus.test / password</p>
+                        <p className="mt-2 text-sm text-slate-500">{mode === 'staff' ? 'Personnel : admin@banqueplus.test / password' : 'Client : numero de compte + email ou piece ID'}</p>
+                    </div>
+                    <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-sm dark:bg-slate-900">
+                        <button type="button" onClick={() => setMode('staff')} className={clsx('rounded-md px-3 py-2 font-semibold transition', mode === 'staff' ? 'bg-white text-slate-950 shadow-sm dark:bg-slate-800 dark:text-white' : 'text-slate-500')}>Personnel</button>
+                        <button type="button" onClick={() => setMode('client')} className={clsx('rounded-md px-3 py-2 font-semibold transition', mode === 'client' ? 'bg-white text-slate-950 shadow-sm dark:bg-slate-800 dark:text-white' : 'text-slate-500')}>Client</button>
                     </div>
                     {state.error && <Alert type="error" message={state.error} />}
-                    <input className="field" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Email" />
-                    <input className="field" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Mot de passe" />
+                    {mode === 'staff' ? (
+                        <>
+                            <input className="field" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Email" />
+                            <input className="field" type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="Mot de passe" />
+                        </>
+                    ) : (
+                        <>
+                            <input className="field" value={form.account_number} onChange={(e) => setForm({ ...form, account_number: e.target.value })} placeholder="Numero de compte" />
+                            <input className="field" value={form.secret} onChange={(e) => setForm({ ...form, secret: e.target.value })} placeholder="Email client ou numero ID" />
+                        </>
+                    )}
                     <button className="btn-primary w-full" disabled={state.loading}>{state.loading ? 'Connexion...' : 'Entrer dans BANQUE+'}</button>
                 </form>
             </section>
@@ -121,14 +149,49 @@ function Login({ onLogin }) {
     );
 }
 
+function FinanceCarousel() {
+    const slides = [
+        ['Capital protege', 'Surveillance des comptes sensibles et alertes audit.', 'bg-[linear-gradient(135deg,#0e7490,#064e3b)]', ChartLineUp],
+        ['Confiance client', 'Portail client simple pour consulter soldes et mouvements.', 'bg-[linear-gradient(135deg,#155e75,#0f766e)]', Users],
+        ['Operations rapides', 'Depots, retraits et virements avec trace complete.', 'bg-[linear-gradient(135deg,#0369a1,#16a34a)]', Swap],
+    ];
+
+    return (
+        <div className="relative h-72 overflow-hidden rounded-lg border border-white/10 bg-white/5 p-4 shadow-2xl shadow-cyan-950/40">
+            {slides.map(([title, text, tone, Icon]) => (
+                <div key={title} className={clsx('finance-slide absolute inset-4 rounded-lg p-5', tone)}>
+                    <div className="flex h-full flex-col justify-between">
+                        <div className="flex items-center justify-between">
+                            <div className="rounded-lg bg-white/15 p-3"><Icon size={28} /></div>
+                            <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">BANQUE+</span>
+                        </div>
+                        <div>
+                            <h3 className="text-2xl font-semibold">{title}</h3>
+                            <p className="mt-2 text-sm text-cyan-50">{text}</p>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                            {[72, 46, 88].map((height, index) => <div key={index} className="rounded bg-white/20" style={{ height }} />)}
+                        </div>
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
+}
+
 function Shell({ session, onLogout, dark, setDark }) {
     const [menuOpen, setMenuOpen] = useState(false);
     const location = useLocation();
     const nav = [
-        ['/', House, 'Dashboard'], ['/clients', Users, 'Clients'], ['/comptes', Wallet, 'Comptes'],
-        ['/operations', Swap, 'Operations'], ['/prets', CreditCard, 'Prets'], ['/rapports', ChartLineUp, 'Rapports'],
-        ['/audit', Vault, 'Audit'],
-    ];
+        ['/', House, 'Dashboard', ['admin', 'manager', 'guichetier', 'caissier', 'auditeur', 'agent']],
+        ['/clients', Users, 'Clients', ['admin', 'manager', 'guichetier', 'agent']],
+        ['/comptes', Wallet, 'Comptes', ['admin', 'manager', 'guichetier', 'caissier', 'agent']],
+        ['/operations', Swap, 'Operations', ['admin', 'manager', 'guichetier', 'caissier']],
+        ['/prets', CreditCard, 'Prets', ['admin', 'manager']],
+        ['/rapports', ChartLineUp, 'Rapports', ['admin', 'manager', 'auditeur']],
+        ['/audit', Vault, 'Audit', ['admin', 'manager', 'auditeur']],
+        ['/utilisateurs', Users, 'Utilisateurs', ['admin']],
+    ].filter((item) => item[3].includes(session.role));
 
     function logout() {
         localStorage.removeItem(tokenKey);
@@ -163,6 +226,8 @@ function Shell({ session, onLogout, dark, setDark }) {
                         <Route path="/prets" element={<Loans />} />
                         <Route path="/rapports" element={<Reports />} />
                         <Route path="/audit" element={<Audit />} />
+                        <Route path="/utilisateurs" element={<UsersAdmin />} />
+                        <Route path="*" element={<Navigate to="/" />} />
                     </Routes>
                 </main>
             </div>
@@ -194,6 +259,89 @@ function Sidebar({ nav, location, open, onClose }) {
                 </div>
             </aside>
         </>
+    );
+}
+
+function ClientShell({ session, onLogout, dark, setDark }) {
+    function logout() {
+        localStorage.removeItem(tokenKey);
+        localStorage.removeItem(userKey);
+        onLogout(null);
+    }
+
+    return (
+        <div className="min-h-[100dvh] bg-slate-100 text-slate-950 dark:bg-slate-950 dark:text-slate-100">
+            <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/90">
+                <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
+                    <Link to="/" className="flex items-center gap-3 font-bold"><Bank size={28} className="text-cyan-500" /> BANQUE+ Client</Link>
+                    <div className="flex items-center gap-2">
+                        <button className="btn-secondary px-3" onClick={() => setDark(!dark)}>{dark ? <Sun size={18} /> : <Moon size={18} />}</button>
+                        <button className="btn-secondary" onClick={logout}><SignOut size={18} /> Sortir</button>
+                    </div>
+                </div>
+            </header>
+            <main className="mx-auto max-w-6xl space-y-6 p-4 lg:p-8">
+                <PageTitle title={`Espace client, ${session.name}`} icon={Wallet} />
+                <ClientPortal />
+            </main>
+        </div>
+    );
+}
+
+function ClientPortal() {
+    const [data, setData] = useState(null);
+    const [error, setError] = useState('');
+
+    useEffect(() => {
+        api('/client/me').then(setData).catch((err) => setError(err.message));
+    }, []);
+
+    if (error) return <Alert type="error" message={error} />;
+    if (!data) return <SkeletonDashboard />;
+
+    const total = data.accounts.reduce((sum, account) => sum + Number(account.balance || 0), 0);
+
+    return (
+        <div className="space-y-6">
+            <div className="grid gap-4 md:grid-cols-3">
+                <StatCard label="Solde total" value={money(total)} hint="Tous comptes confondus" icon={Wallet} />
+                <StatCard label="Comptes" value={data.accounts.length} hint="Comptes actifs BANQUE+" icon={Bank} />
+                <StatCard label="Prets" value={data.loans.length} hint="Credits rattaches au profil" icon={CreditCard} />
+            </div>
+            <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+                <section className="panel p-5">
+                    <PanelHeader title="Mes comptes" subtitle="Soldes et numeros de compte" />
+                    <div className="space-y-3">
+                        {data.accounts.map((account) => (
+                            <div key={account.id} className="rounded-lg border border-slate-100 p-4 dark:border-slate-800">
+                                <div className="flex items-center justify-between gap-3">
+                                    <div>
+                                        <p className="font-semibold">{account.account_number}</p>
+                                        <p className="text-sm text-slate-500">{account.type} - {account.currency}</p>
+                                    </div>
+                                    <span className="text-lg font-semibold">{money(account.balance)}</span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+                <section className="panel p-5">
+                    <PanelHeader title="Mes transactions" subtitle="Derniers mouvements visibles" />
+                    <div className="space-y-2">
+                        {data.transactions.map((tx) => (
+                            <div key={tx.id} className="flex items-center justify-between rounded-lg border border-slate-100 p-3 text-sm dark:border-slate-800">
+                                <div>
+                                    <p className="font-medium">{tx.reference}</p>
+                                    <p className="text-xs text-slate-500">{new Date(tx.processed_at).toLocaleString('fr-FR')}</p>
+                                </div>
+                                <span className={clsx('font-semibold', tx.type === 'deposit' ? 'text-emerald-500' : 'text-orange-500')}>{money(tx.amount)}</span>
+                            </div>
+                        ))}
+                        {!data.transactions.length && <EmptyState message="Aucune transaction visible." />}
+                    </div>
+                </section>
+            </div>
+        </div>
     );
 }
 
@@ -341,6 +489,39 @@ function Loans() {
                         <option value="rejected">Rejete</option>
                     </select>
                     <input className="field" type="date" value={form.starts_at} onChange={(e) => setForm({ ...form, starts_at: e.target.value })} />
+                </FormGrid>
+            )}
+        />
+    );
+}
+
+function UsersAdmin() {
+    const empty = { name: '', email: '', role: 'guichetier', password: 'password123', is_active: true };
+    return (
+        <ResourcePage
+            kind="users"
+            title="Utilisateurs"
+            icon={Users}
+            empty={empty}
+            columns={['id', 'name', 'email', 'role', 'is_active']}
+            formatCell={(row, key) => key === 'is_active' ? (row.is_active ? 'Actif' : 'Bloque') : null}
+            renderForm={(form, setForm) => (
+                <FormGrid>
+                    <input className="field" placeholder="Nom complet" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                    <input className="field" placeholder="Email professionnel" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                    <select className="field" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+                        <option value="guichetier">Guichetier</option>
+                        <option value="caissier">Caissier</option>
+                        <option value="auditeur">Auditeur</option>
+                        <option value="manager">Manager</option>
+                        <option value="agent">Agent relation client</option>
+                        <option value="admin">Administrateur</option>
+                    </select>
+                    <input className="field" type="password" placeholder="Mot de passe initial" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+                    <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900">
+                        <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
+                        Compte actif
+                    </label>
                 </FormGrid>
             )}
         />
